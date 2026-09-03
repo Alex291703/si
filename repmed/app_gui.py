@@ -380,8 +380,17 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--cli":
         # REPMED.exe --cli EXPORT.xlsx --operador ... : misma linea de comandos
         # que generar_repmed.py, sin ventana. Sirve para lotes y para probar.
+        if sys.stdout is None or sys.stderr is None:
+            # El .exe no tiene consola: la salida y los errores van a un archivo
+            # junto al programa para poder revisarlos.
+            bitacora = open(rutas.carpeta_programa() / "REPMED_cli.log", "a", encoding="utf-8")
+            sys.stdout = sys.stderr = bitacora
+            print(f"\n=== {' '.join(sys.argv[1:])}")
         import generar_repmed
-        return generar_repmed.main(sys.argv[2:])
+        try:
+            return generar_repmed.main(sys.argv[2:])
+        finally:
+            sys.stdout.flush()
     if os.name == "nt":
         try:  # texto nitido en pantallas de alta resolucion
             import ctypes

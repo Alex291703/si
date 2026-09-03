@@ -44,10 +44,10 @@ jobs:
       - name: Prueba de humo del ejecutable (modo --cli)
         run: |
           python tests/fabrica_exports.py --salida exports_humo
-          $p = Start-Process -FilePath dist/REPMED/REPMED.exe -Wait -PassThru -ArgumentList @(
-            "--cli", "exports_humo/02_desordenado_parcial.xlsx",
-            "--operador", "PRUEBA CI", "--estrangulamiento", "5/8",
-            "--presion-bateria", "37", "--salida", "salida_humo")
+          # Una sola cadena: Start-Process no entrecomilla los argumentos con espacios.
+          $args = '--cli exports_humo/02_desordenado_parcial.xlsx --operador "PRUEBA CI" --estrangulamiento 5/8 --presion-bateria 37 --salida salida_humo'
+          $p = Start-Process -FilePath dist/REPMED/REPMED.exe -Wait -PassThru -ArgumentList $args
+          if (Test-Path dist/REPMED/REPMED_cli.log) { Get-Content dist/REPMED/REPMED_cli.log }
           if ($p.ExitCode -ne 0) { throw "REPMED.exe --cli termino con codigo $($p.ExitCode)" }
           foreach ($ext in "xlsx", "txt", "pdf") {
             if (-not (Test-Path "salida_humo/REPMED_APCE_PUERTOCEIBA157_31.08.2026.$ext")) { throw "Falta el .$ext" }

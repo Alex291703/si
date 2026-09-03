@@ -24,6 +24,8 @@ estrangulamiento y carpeta de salida entre corridas.
 
 El mismo ejecutable corre sin ventana con `REPMED.exe --cli EXPORT.xlsx
 --operador ... ` (mismas opciones que `generar_repmed.py`), útil para lotes.
+Como el .exe no tiene consola, en ese modo escribe todo lo que diría en
+pantalla en `REPMED_cli.log`, junto al programa.
 
 Para construir el ejecutable ver [Ejecutable de Windows](#ejecutable-de-windows).
 

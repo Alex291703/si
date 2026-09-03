@@ -1,0 +1,59 @@
+name: REPMED - pruebas y ejecutable de Windows
+
+on:
+  push:
+    paths:
+      - "repmed/**"
+      - ".github/workflows/repmed-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    name: Pruebas (Linux)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: repmed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest tests -q
+
+  ejecutable:
+    name: Ejecutable de Windows
+    runs-on: windows-latest
+    needs: pruebas
+    defaults:
+      run:
+        working-directory: repmed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest tests -q
+      - run: python -m PyInstaller --noconfirm --clean --distpath dist/REPMED --workpath build empaquetado/REPMED.spec
+      - name: Copiar archivos editables junto al .exe
+        run: |
+          Copy-Item config_reglas.json, catalogo_pozos.csv, plantilla_repmed.xlsx dist/REPMED/
+          Copy-Item README.md dist/REPMED/LEEME.md
+      - name: Prueba de humo del ejecutable (modo --cli)
+        run: |
+          python tests/fabrica_exports.py --salida exports_humo
+          $p = Start-Process -FilePath dist/REPMED/REPMED.exe -Wait -PassThru -ArgumentList @(
+            "--cli", "exports_humo/02_desordenado_parcial.xlsx",
+            "--operador", "PRUEBA CI", "--estrangulamiento", "5/8`"",
+            "--presion-bateria", "37", "--salida", "salida_humo")
+          if ($p.ExitCode -ne 0) { throw "REPMED.exe --cli termino con codigo $($p.ExitCode)" }
+          foreach ($ext in "xlsx", "txt", "pdf") {
+            if (-not (Test-Path "salida_humo/REPMED_APCE_PUERTOCEIBA157_31.08.2026.$ext")) { throw "Falta el .$ext" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REPMED-windows
+          path: repmed/dist/REPMED
+          if-no-files-found: error

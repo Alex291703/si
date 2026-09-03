@@ -1,0 +1,242 @@
+{
+  "_comentario": "Reglas de calculo del REPMED. Cambia solo los valores de 'regla'. Reglas validas: ultimo, primero, promedio, maximo, minimo, delta, constante, ratio_acumulado, calculado.",
+  "totalizados": {
+    "qt_mezcla": {
+      "tag": "AcumTotalizadoLiquido",
+      "regla": "ultimo",
+      "decimales": 2
+    },
+    "qo_aceite": {
+      "tag": "Tot_aceimedprod",
+      "regla": "ultimo",
+      "decimales": 2
+    },
+    "qw_agua": {
+      "tag": "Tot_aguamedprod",
+      "regla": "ultimo",
+      "decimales": 2
+    },
+    "qgas": {
+      "tag": "Tot_gasmedprod",
+      "regla": "ultimo",
+      "decimales": 4
+    }
+  },
+  "cortes": {
+    "_nota": "DECISION: el corte se calcula de la relacion de acumulados, NO del tag instantaneo. El instantaneo brinca 30-56% entre minutos consecutivos y no es defendible ante PEMEX.",
+    "pct_aceite": {
+      "regla": "ratio_acumulado",
+      "numerador": "qo_aceite",
+      "denominador": "qt_mezcla",
+      "decimales": 2
+    },
+    "pct_agua": {
+      "regla": "ratio_acumulado",
+      "numerador": "qw_agua",
+      "denominador": "qt_mezcla",
+      "decimales": 2
+    }
+  },
+  "presiones_temperaturas": {
+    "_nota": "DECISION: promedio aritmetico de todo el aforo. Es lo que mas se acerca a lo que ya reportan a mano (sep 37.21 vs 37.13 reportado) y no depende de un solo minuto.",
+    "presion_cabeza": {
+      "tag": "Presion_Cabeza",
+      "regla": "promedio",
+      "decimales": 2,
+      "unidad": "kg/cm2"
+    },
+    "presion_linea": {
+      "tag": "Presion_linea",
+      "regla": "promedio",
+      "decimales": 2,
+      "unidad": "kg/cm2"
+    },
+    "presion_separador": {
+      "tag": "Presion_separador",
+      "regla": "promedio",
+      "decimales": 2,
+      "unidad": "kg/cm2"
+    },
+    "temp_separador": {
+      "tag": "Temperatura_sep",
+      "regla": "promedio",
+      "decimales": 2,
+      "unidad": "C"
+    },
+    "temp_mezcla": {
+      "tag": "Temperatura_mezcla",
+      "regla": "promedio",
+      "decimales": 2,
+      "unidad": "C"
+    },
+    "nivel_separador": {
+      "tag": "Nivel_separador",
+      "regla": "promedio",
+      "decimales": 2,
+      "unidad": "%"
+    }
+  },
+  "densidades": {
+    "_nota": "DECISION: densidad de mezcla ponderada por los volumenes acumulados, no el promedio del tag. Es la densidad real del fluido producido en el aforo.",
+    "densidad_mezcla": {
+      "regla": "calculado",
+      "formula": "densidad_ponderada",
+      "decimales": 4
+    },
+    "densidad_aceite": {
+      "tag": "Densidad_aceite",
+      "regla": "ultimo",
+      "decimales": 4
+    },
+    "densidad_agua": {
+      "tag": "Densidad_agua",
+      "regla": "ultimo",
+      "decimales": 4
+    }
+  },
+  "gas": {
+    "_nota": "REVISAR: el tag RGA_tot del SCADA no reconcilia con Qgas/Qo en los ejemplos revisados. Por default se calcula pie3 de gas por barril de aceite. Cambia a {'tag':'RGA_tot','regla':'ultimo'} si el area tecnica dice que el bueno es el del SCADA.",
+    "rga": {
+      "regla": "calculado",
+      "formula": "rga_de_totales",
+      "decimales": 2
+    }
+  },
+  "placas_orificio": {
+    "placa_medicion": {
+      "tag": "DiaInt_PlacaMed",
+      "regla": "ultimo",
+      "decimales": 3
+    },
+    "placa_produccion": {
+      "tag": "DiaInt_PlacaProd",
+      "regla": "ultimo",
+      "decimales": 3
+    },
+    "placa_gas": {
+      "tag": "Diametro_Placa_Sep",
+      "regla": "ultimo",
+      "decimales": 3
+    }
+  },
+  "identificacion": {
+    "pozo_raw": {
+      "tag": "Nombre_pozo",
+      "regla": "ultimo"
+    },
+    "separador": {
+      "tag": "Tag_Separador",
+      "regla": "ultimo"
+    }
+  },
+  "validaciones": {
+    "tolerancia_suma_liquidos_pct": 1.0,
+    "min_horas_aforo": 20.0,
+    "max_horas_aforo": 26.0,
+    "max_huecos_minutos": 5,
+    "rangos": {
+      "Presion_separador": [
+        0,
+        100
+      ],
+      "Presion_linea": [
+        0,
+        100
+      ],
+      "Presion_Cabeza": [
+        0,
+        300
+      ],
+      "Temperatura_sep": [
+        0,
+        120
+      ],
+      "Temperatura_mezcla": [
+        10,
+        100
+      ],
+      "Nivel_separador": [
+        0,
+        100
+      ],
+      "Densidad_mezcla": [
+        0.6,
+        1.2
+      ]
+    }
+  },
+  "graficas": {
+    "_nota": "Graficas de tendencia de la hoja 'Graficos Principales' del Excel y de la pagina 2 del PDF. 'fila_excel' es la fila donde se ancla cada grafica en la plantilla; 'paso_minutos' es cada cuantos minutos se muestrea la serie.",
+    "paso_minutos": 5,
+    "tendencias": [
+      {
+        "titulo": "Totalizados liquidos de aforo",
+        "unidad": "Barriles",
+        "fila_excel": 2,
+        "series": [
+          {
+            "nombre": "Qt Mezcla",
+            "tag": "AcumTotalizadoLiquido"
+          },
+          {
+            "nombre": "Qo Aceite",
+            "tag": "Tot_aceimedprod"
+          },
+          {
+            "nombre": "Qw Agua",
+            "tag": "Tot_aguamedprod"
+          }
+        ]
+      },
+      {
+        "titulo": "Flujos instantaneos",
+        "unidad": "bpd",
+        "fila_excel": 37,
+        "series": [
+          {
+            "nombre": "Mezcla",
+            "tag": "Flujo_mezcla"
+          },
+          {
+            "nombre": "Aceite",
+            "tag": "Flujo_aceite"
+          },
+          {
+            "nombre": "Agua",
+            "tag": "Flujo_agua"
+          }
+        ]
+      },
+      {
+        "titulo": "Flujo de gas",
+        "unidad": "MMpcd",
+        "fila_excel": 73,
+        "series": [
+          {
+            "nombre": "Gas",
+            "tag": "Flujo_gas"
+          }
+        ]
+      },
+      {
+        "titulo": "Presion vs diferencial",
+        "unidad": "kg/cm2 - inH2O",
+        "fila_excel": 108,
+        "series": [
+          {
+            "nombre": "Presion separador",
+            "tag": "Presion_separador"
+          },
+          {
+            "nombre": "Presion linea",
+            "tag": "Presion_linea"
+          },
+          {
+            "nombre": "Presion dif. medicion",
+            "tag": "Presion_dif_med"
+          }
+        ]
+      }
+    ]
+  }
+}

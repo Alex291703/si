@@ -1,5 +1,9 @@
 # Base de datos — Comparativo de compras KEIRA vs RBTEC
 
+> Este repositorio también contiene el **generador de REPMED** (reportes de
+> aforo de pozos a partir del export del SAF-900) en la carpeta
+> [`repmed/`](repmed/README.md).
+
 Base de datos SQLite normalizada (3FN) construida a partir del libro
 `Comparativo_KEIRA_vs_RBTEC.xlsx`. El Excel mezcla datos crudos con hojas de
 análisis; aquí los datos viven una sola vez en tablas normalizadas y todas las

@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+pyinstaller>=6
+tkinterdnd2>=0.4
+Pillow>=10

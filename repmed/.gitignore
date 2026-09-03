@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+salidas/
+salidas_prueba/
+exports/
+build/
+dist/
+*.spec.bak

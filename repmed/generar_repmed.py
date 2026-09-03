@@ -11,7 +11,8 @@ Uso:
         --observaciones "Sin novedad." \
         --salida ./salidas
 
-Genera REPMED_<clave>_<POZO>_<fecha>.xlsx, .txt (WhatsApp) y .pdf.
+Genera REPMED_<clave>_<POZO>_<fecha>.xlsx, .txt (WhatsApp) y .pdf, y guarda el
+aforo completo en repmed.sqlite (el pozo se registra solo si no existe).
 """
 
 from __future__ import annotations
@@ -39,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--forzar", action="store_true",
                     help="Genera aunque haya validaciones en rojo")
     ap.add_argument("--sin-pdf", action="store_true", help="No generar el PDF")
+    ap.add_argument("--bd", default=None, help=f"Base de datos SQLite. Default: {rutas.archivo_bd()}")
+    ap.add_argument("--sin-series", action="store_true",
+                    help="No guardar la serie minuto a minuto en la base (solo los resultados)")
     args = ap.parse_args(argv)
 
     manual = {
@@ -51,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         args.export, manual,
         plantilla=args.plantilla, config=args.config, catalogo=args.catalogo,
         salida=args.salida, muestra=args.muestra, forzar=args.forzar,
-        con_pdf=not args.sin_pdf, log=print,
+        con_pdf=not args.sin_pdf, bd=args.bd, con_series=not args.sin_series, log=print,
     )
     return 0 if res.generado else 1
 

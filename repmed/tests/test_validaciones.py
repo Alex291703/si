@@ -63,7 +63,8 @@ def test_aforo_de_27_horas_bloquea(fabrica, config):
 def test_aforo_corto_con_forzar_si_genera(fabrica, tmp_path, manual):
     import nucleo
     regs = generar_registros(minutos=19 * 60 + 1)
-    res = nucleo.generar(fabrica(regs=regs), manual, salida=tmp_path / "out", forzar=True, log=lambda _l: None)
+    res = nucleo.generar(fabrica(regs=regs), manual, salida=tmp_path / "out", forzar=True,
+                         bd=tmp_path / "bd.sqlite", log=lambda _l: None)
     assert res.generado and res.problemas
     assert res.xlsx.exists() and res.txt.exists() and res.pdf.exists()
 
@@ -71,7 +72,8 @@ def test_aforo_corto_con_forzar_si_genera(fabrica, tmp_path, manual):
 def test_aforo_corto_sin_forzar_no_genera(fabrica, tmp_path, manual):
     import nucleo
     regs = generar_registros(minutos=19 * 60 + 1)
-    res = nucleo.generar(fabrica(regs=regs), manual, salida=tmp_path / "out", log=lambda _l: None)
+    res = nucleo.generar(fabrica(regs=regs), manual, salida=tmp_path / "out",
+                         bd=tmp_path / "bd.sqlite", log=lambda _l: None)
     assert res.bloqueado and not res.generado
     assert not (tmp_path / "out").exists()
 
@@ -88,18 +90,15 @@ def test_tag_de_grafica_faltante_no_impide_generar(fabrica, tmp_path, manual):
     """Si falta un tag que solo se usa en graficas, el reporte sale sin esa serie."""
     import nucleo
     res = nucleo.generar(fabrica(quitar_tags=["Presion_dif_med"]), manual,
-                         salida=tmp_path / "out", log=lambda _l: None)
+                         salida=tmp_path / "out", bd=tmp_path / "bd.sqlite", log=lambda _l: None)
     assert res.generado
 
 
-@pytest.mark.xfail(strict=True, reason="Hallazgo: si falta Nombre_pozo el mensaje dice "
-                                       "\"El pozo '' no esta en el catalogo\" en vez de nombrar el tag.")
-def test_tag_nombre_pozo_faltante_deberia_nombrar_el_tag(fabrica, config, catalogo, manual):
-    import salidas
-    aforo = saf900.leer_export(fabrica(quitar_tags=["Nombre_pozo"]))
-    valores = saf900.resolver(aforo, config)
-    with pytest.raises(KeyError, match="Nombre_pozo"):
-        salidas.armar_datos(aforo, valores, catalogo, manual)
+def test_sin_nombre_de_pozo_el_error_nombra_el_tag(fabrica, tmp_path, manual):
+    import nucleo
+    with pytest.raises(ValueError, match="Nombre_pozo"):
+        nucleo.generar(fabrica(quitar_tags=["Nombre_pozo"]), manual, salida=tmp_path / "out",
+                       bd=tmp_path / "bd.sqlite", log=lambda _l: None)
 
 
 # --- avisos de rango ---------------------------------------------------------

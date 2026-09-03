@@ -48,6 +48,11 @@ def archivo_datos(nombre: str) -> Path:
     )
 
 
+def archivo_bd() -> Path:
+    """Base de datos SQLite con el catalogo de pozos y todos los aforos."""
+    return carpeta_programa() / "repmed.sqlite"
+
+
 def carpeta_salidas() -> Path:
     """Carpeta por default para los reportes generados."""
     return carpeta_programa() / "salidas"

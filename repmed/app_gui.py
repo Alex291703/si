@@ -89,7 +89,7 @@ class Aplicacion:
     def __init__(self, raiz: tk.Tk):
         self.raiz = raiz
         self.raiz.title(TITULO)
-        self.raiz.minsize(720, 640)
+        self.raiz.minsize(760, 680)
         self.cola: queue.Queue = queue.Queue()
         self.resultado: nucleo.Resultado | None = None
         self.trabajando = False
@@ -119,8 +119,13 @@ class Aplicacion:
         estilo.configure("Acento.TButton", font=("Segoe UI", 10, "bold"))
         estilo.configure("Titulo.TLabel", font=("Segoe UI", 14, "bold"), foreground=COLOR_ACENTO)
 
-        cuerpo = ttk.Frame(self.raiz, padding=12)
-        cuerpo.pack(fill="both", expand=True)
+        self.cuaderno = ttk.Notebook(self.raiz)
+        self.cuaderno.pack(fill="both", expand=True)
+        cuerpo = ttk.Frame(self.cuaderno, padding=12)
+        self.cuaderno.add(cuerpo, text="  Generar  ")
+        historial = ttk.Frame(self.cuaderno, padding=12)
+        self.cuaderno.add(historial, text="  Historial (base de datos)  ")
+        self._construir_historial(historial)
         cuerpo.columnconfigure(1, weight=1)
 
         ttk.Label(cuerpo, text="Generador de REPMED", style="Titulo.TLabel").grid(
@@ -204,6 +209,144 @@ class Aplicacion:
 
         ttk.Label(self.raiz, textvariable=self.var_estado, anchor="w", relief="sunken",
                   padding=(6, 2)).pack(fill="x", side="bottom")
+
+    # ------------------------------------------------------------------
+    # Pestaña Historial: pozos y aforos guardados en la base de datos
+    # ------------------------------------------------------------------
+    def _construir_historial(self, marco: ttk.Frame) -> None:
+        marco.columnconfigure(0, weight=1)
+        marco.rowconfigure(1, weight=1)
+        marco.rowconfigure(4, weight=2)
+
+        ttk.Label(marco, text=f"Base de datos: {rutas.archivo_bd()}").grid(
+            row=0, column=0, sticky="w", pady=(0, 4))
+
+        cols = ("nombre", "macropera", "lugar", "clave_folio", "origen", "aforos", "alias")
+        self.tabla_pozos = ttk.Treeview(marco, columns=cols, show="headings", height=7)
+        encabezados = {"nombre": "Pozo", "macropera": "Macropera / cabezal", "lugar": "Lugar",
+                       "clave_folio": "Clave folio", "origen": "Origen", "aforos": "Aforos",
+                       "alias": "Nombres en el SCADA"}
+        anchos = {"nombre": 150, "macropera": 190, "lugar": 150, "clave_folio": 80,
+                  "origen": 80, "aforos": 55, "alias": 170}
+        for c in cols:
+            self.tabla_pozos.heading(c, text=encabezados[c])
+            self.tabla_pozos.column(c, width=anchos[c], anchor="w", stretch=True)
+        self.tabla_pozos.grid(row=1, column=0, sticky="nsew")
+        self.tabla_pozos.bind("<<TreeviewSelect>>", lambda _e: self._mostrar_aforos_del_pozo())
+        self.tabla_pozos.bind("<Double-1>", lambda _e: self.editar_pozo())
+        self.tabla_pozos.tag_configure("automatico", foreground="#9A6700")
+
+        botones = ttk.Frame(marco)
+        botones.grid(row=2, column=0, sticky="w", pady=6)
+        ttk.Button(botones, text="Actualizar", command=self.refrescar_historial).pack(side="left")
+        ttk.Button(botones, text="Editar pozo...", command=self.editar_pozo).pack(side="left", padx=(8, 0))
+        ttk.Label(botones, text="Los pozos en ámbar se registraron solos desde el SCADA: "
+                                "completa macropera, lugar y clave con 'Editar pozo'.",
+                  foreground="#666").pack(side="left", padx=(12, 0))
+
+        ttk.Label(marco, text="Aforos del pozo seleccionado:").grid(row=3, column=0, sticky="w")
+        cols_a = ("folio", "inicio", "horas", "qt", "qo", "qw", "gas", "operador", "forzado", "generado_en")
+        self.tabla_aforos = ttk.Treeview(marco, columns=cols_a, show="headings", height=9)
+        enc_a = {"folio": "Folio", "inicio": "Inicio", "horas": "Hrs", "qt": "Qt (B)", "qo": "Qo (B)",
+                 "qw": "Qw (B)", "gas": "Gas (MMpc)", "operador": "Operador", "forzado": "Forzado",
+                 "generado_en": "Generado"}
+        anc_a = {"folio": 250, "inicio": 120, "horas": 45, "qt": 80, "qo": 80, "qw": 80, "gas": 85,
+                 "operador": 160, "forzado": 55, "generado_en": 125}
+        for c in cols_a:
+            self.tabla_aforos.heading(c, text=enc_a[c])
+            self.tabla_aforos.column(c, width=anc_a[c], anchor="w", stretch=True)
+        self.tabla_aforos.grid(row=4, column=0, sticky="nsew")
+        self.refrescar_historial()
+
+    def _abrir_bd(self):
+        import bd
+        return bd.BaseDatos(rutas.archivo_bd())
+
+    def refrescar_historial(self) -> None:
+        try:
+            with self._abrir_bd() as base:
+                base.sincronizar_catalogo_csv(rutas.archivo_datos("catalogo_pozos.csv"))
+                pozos = base.pozos()
+        except Exception as exc:  # noqa: BLE001
+            self.var_estado.set(f"No pude leer la base de datos: {mensaje_de_error(exc)}")
+            return
+        seleccion = self.tabla_pozos.selection()
+        actual = self.tabla_pozos.item(seleccion[0], "values")[0] if seleccion else None
+        self.tabla_pozos.delete(*self.tabla_pozos.get_children())
+        for p in pozos:
+            iid = self.tabla_pozos.insert(
+                "", "end", iid=str(p["pozo_id"]),
+                values=(p["nombre"], p["macropera"], p["lugar"], p["clave_folio"], p["origen"],
+                        p["aforos"], p["alias"] or ""),
+                tags=(p["origen"],))
+            if p["nombre"] == actual:
+                self.tabla_pozos.selection_set(iid)
+        self._mostrar_aforos_del_pozo()
+
+    def _pozo_seleccionado(self) -> int | None:
+        sel = self.tabla_pozos.selection()
+        return int(sel[0]) if sel else None
+
+    def _mostrar_aforos_del_pozo(self) -> None:
+        self.tabla_aforos.delete(*self.tabla_aforos.get_children())
+        pozo_id = self._pozo_seleccionado()
+        if pozo_id is None:
+            return
+        try:
+            with self._abrir_bd() as base:
+                aforos = base.aforos(pozo_id)
+        except Exception:  # noqa: BLE001
+            return
+        f = lambda v, d=2: "" if v is None else f"{v:,.{d}f}"
+        for a in aforos:
+            self.tabla_aforos.insert("", "end", values=(
+                a["folio"], (a["inicio"] or "")[:16], f(a["horas"], 1), f(a["qt_mezcla"]),
+                f(a["qo_aceite"]), f(a["qw_agua"]), f(a["qgas"], 4), a["operador"] or "",
+                "sí" if a["forzado"] else "", (a["generado_en"] or "")[:16]))
+
+    def editar_pozo(self) -> None:
+        pozo_id = self._pozo_seleccionado()
+        if pozo_id is None:
+            messagebox.showinfo(TITULO, "Selecciona un pozo de la lista.")
+            return
+        with self._abrir_bd() as base:
+            p = base.pozo(pozo_id)
+        dlg = tk.Toplevel(self.raiz)
+        dlg.title(f"Editar pozo: {p['nombre']}")
+        dlg.transient(self.raiz)
+        dlg.grab_set()
+        dlg.resizable(False, False)
+        marco = ttk.Frame(dlg, padding=12)
+        marco.pack(fill="both", expand=True)
+        campos = [("Nombre del pozo (como va en el REPMED):", "nombre"),
+                  ("Macropera / plataforma / cabezal:", "macropera"),
+                  ("Lugar (municipio, estado):", "lugar"),
+                  ("Clave de folio (ej. APCE):", "clave_folio")]
+        vars_ = {}
+        for i, (etiqueta, campo) in enumerate(campos):
+            ttk.Label(marco, text=etiqueta).grid(row=i, column=0, sticky="w", pady=3)
+            v = tk.StringVar(value=p[campo] or "")
+            ttk.Entry(marco, textvariable=v, width=42).grid(row=i, column=1, sticky="ew", pady=3, padx=(8, 0))
+            vars_[campo] = v
+        ttk.Label(marco, text="Nombres con los que llega del SCADA se agregan solos al generar.",
+                  foreground="#666").grid(row=len(campos), column=0, columnspan=2, sticky="w", pady=(4, 8))
+
+        def guardar():
+            try:
+                with self._abrir_bd() as base:
+                    base.actualizar_pozo(pozo_id, **{k: v.get() for k, v in vars_.items()})
+            except Exception as exc:  # noqa: BLE001
+                messagebox.showerror(TITULO, mensaje_de_error(exc), parent=dlg)
+                return
+            dlg.destroy()
+            self.refrescar_historial()
+            self.var_estado.set(f"Pozo actualizado: {vars_['nombre'].get()}")
+
+        botones = ttk.Frame(marco)
+        botones.grid(row=len(campos) + 1, column=0, columnspan=2, sticky="e")
+        ttk.Button(botones, text="Guardar", command=guardar).pack(side="left")
+        ttk.Button(botones, text="Cancelar", command=dlg.destroy).pack(side="left", padx=(8, 0))
+        dlg.bind("<Return>", lambda _e: guardar())
 
     # ------------------------------------------------------------------
     # Acciones
@@ -333,6 +476,12 @@ class Aplicacion:
                       f"Archivos en:\n{res.xlsx.parent}")
             if res.problemas:
                 cuerpo += "\n\nOJO: se generó con validaciones en rojo (forzado)."
+            if res.pozo_nuevo:
+                cuerpo += (f"\n\nEl pozo {res.pozo.get('nombre')} no estaba registrado y se dio de "
+                           "alta automáticamente. Completa macropera, lugar y clave de folio en la "
+                           "pestaña Historial (doble clic en el pozo) y vuelve a generar si quieres "
+                           "que salgan en el reporte.")
+            self.refrescar_historial()
             messagebox.showinfo(TITULO, cuerpo)
         else:
             self._poner_estado("Bloqueado por validaciones. Revisa la bitácora.", trabajando=False)

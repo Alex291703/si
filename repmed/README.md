@@ -2,7 +2,8 @@
 
 Convierte el export por minuto del SAF-900 en el REPMED de Excel, el mismo
 REPMED en PDF y el reporte escrito de WhatsApp, en una sola corrida y con los
-mismos números en los tres.
+mismos números en los tres. Todo lo que genera queda guardado en una base de
+datos SQLite (`repmed.sqlite`), aforo por aforo y pozo por pozo.
 
 ## Uso
 
@@ -21,6 +22,12 @@ Copia la carpeta `dist\REPMED` a la máquina de campo y abre `REPMED.exe`:
 Si hay validaciones en rojo no genera nada y muestra por qué; la casilla
 *forzar* permite generar de todos modos. Recuerda el último operador,
 estrangulamiento y carpeta de salida entre corridas.
+
+La pestaña **Historial** muestra los pozos y los aforos guardados en la base.
+Los pozos en ámbar se registraron solos desde el SCADA; con doble clic (o
+*Editar pozo*) se completan macropera, lugar y clave de folio.
+
+![Historial](docs/captura_historial.png)
 
 El mismo ejecutable corre sin ventana con `REPMED.exe --cli EXPORT.xlsx
 --operador ... ` (mismas opciones que `generar_repmed.py`), útil para lotes.
@@ -54,9 +61,11 @@ Salidas en `./salidas/`: `REPMED_<clave>_<POZO>_<fecha>.xlsx`, `.pdf` y `.txt`.
 | `saf900.py` | Lee, ordena, tipa y valida el export; motor de reglas |
 | `salidas.py` | Llena la plantilla, arma gráficas nativas, redacta el texto |
 | `reporte_pdf.py` | Exporta el REPMED a PDF (reportlab, sin Excel ni LibreOffice) |
-| `rutas.py` | Dónde buscar config/catálogo/plantilla cuando corre como .exe |
+| `bd.py` | Base de datos SQLite: catálogo de pozos y todos los aforos |
+| `rutas.py` | Dónde buscar config/catálogo/plantilla/base cuando corre como .exe |
 | `config_reglas.json` | **Aquí se cambian las reglas y las gráficas.** Sin tocar código |
-| `catalogo_pozos.csv` | Pozo → macropera, lugar, clave de folio. Corrige typos del SCADA |
+| `catalogo_pozos.csv` | Semilla del catálogo: pozo → macropera, lugar, clave. Se importa a la base |
+| `repmed.sqlite` | Se crea sola junto al programa. Aquí vive todo (no va en git) |
 | `plantilla_repmed.xlsx` | El FMT_REP-MED vacío |
 | `tests/` | Pruebas pytest y la fábrica de exports sintéticos |
 | `empaquetado/REPMED.spec`, `construir_windows.bat` | Receta de PyInstaller |
@@ -103,6 +112,47 @@ salta `Temperatura_mezcla: promedio 106.12 °C` contra 67 °C del separador —
 probablemente el sensor está en °F o está mal escalado. Vale la pena revisarlo
 en campo.
 
+## Base de datos
+
+Cada generación guarda en `repmed.sqlite` (junto al programa; `--bd` para
+cambiarla):
+
+| Tabla | Qué guarda |
+|---|---|
+| `pozo` | Nombre, macropera, lugar, clave de folio y origen (`catalogo`, `automatico`, `manual`) |
+| `alias_scada` | Cada nombre con el que el SCADA se refiere a un pozo (incluye los typos) |
+| `aforo` | Un renglón por folio: fechas, horas, captura manual, export (nombre y SHA-256), avisos, si fue forzado, rutas de los archivos y el texto de WhatsApp |
+| `aforo_valor` | Todos los valores calculados por el motor de reglas (Qt, Qo, %agua, presiones, RGA, placas...) |
+| `serie` | La serie minuto a minuto de todos los tags numéricos del export (~4 MB por aforo; `--sin-series` la omite) |
+| `v_aforos` | Vista lista para consultar: pozo + folio + totalizados + cortes |
+
+Reglas:
+
+- **Pozo conocido** (por nombre o por alias del SCADA): el aforo se guarda en
+  ese pozo y sale con su macropera, lugar y clave de folio.
+- **Pozo desconocido**: se registra automáticamente con el nombre que trae el
+  SCADA, origen `automatico`, macropera y lugar vacíos y clave `RBTEC`. El
+  reporte se genera de todos modos y se avisa. Al completar sus datos en
+  *Historial → Editar pozo*, la siguiente generación ya los usa; regenerar el
+  mismo folio reemplaza el aforo (no lo duplica) y cuenta las veces.
+- **`catalogo_pozos.csv` es semilla.** Lo que agregues ahí entra a la base la
+  siguiente vez que se corre; lo que ya editaste en la base no se pisa.
+- Sin `Nombre_pozo` en el export no se registra nada: el error lo dice claro.
+
+Consultas de ejemplo (con DB Browser for SQLite o `sqlite3`):
+
+```sql
+SELECT pozo, folio, inicio, horas, qt_mezcla, qo_aceite, qw_agua, qgas, pct_agua
+FROM v_aforos WHERE pozo = 'PUERTO CEIBA 157';
+
+-- Pozos que se registraron solos y les faltan datos
+SELECT nombre, creado_en FROM pozo WHERE origen = 'automatico';
+
+-- Serie de presión de separador de un aforo
+SELECT s.minuto, s.valor FROM serie s JOIN tag t USING (tag_id)
+WHERE s.aforo_id = 1 AND t.nombre = 'Presion_separador' ORDER BY s.minuto;
+```
+
 ## PDF
 
 `reporte_pdf.py` dibuja el REPMED con reportlab: página 1 con las mismas
@@ -118,13 +168,15 @@ pip install -r requirements-dev.txt
 python -m pytest tests -q
 ```
 
+Las pruebas usan una base de datos temporal; nunca tocan `repmed.sqlite`.
 Como el zip no traía exports crudos, `tests/fabrica_exports.py` fabrica
 exports sintéticos con el formato del SAF-900: 77 tags, todos los valores como
 texto, fechas `31/08/2026 05:01:00 p. m.` con espacio duro, filas
 desordenadas. Cubre: export desordenado (parcial y total), timestamps
 duplicados, huecos (grande, chico y dispersos), tag faltante, pozo fuera del
-catálogo, aforo de 19/20/27 h, Excel, texto de WhatsApp, PDF y la línea de
-comandos de punta a punta.
+catálogo (se registra solo), aforo de 19/20/27 h, Excel, texto de WhatsApp,
+PDF, base de datos (alias, pozo automático, regenerar sin duplicar, series,
+semilla CSV) y la línea de comandos de punta a punta.
 
 Para generar los escenarios como archivos y correrlos a mano:
 
@@ -145,7 +197,8 @@ Corre las pruebas, empaqueta con PyInstaller (`empaquetado/REPMED.spec`) y deja
 `dist\REPMED\REPMED.exe` junto con `config_reglas.json`, `catalogo_pozos.csv` y
 `plantilla_repmed.xlsx`. **Esos tres archivos se leen de junto al .exe**, así
 que las reglas y el catálogo se editan sin recompilar (dentro del .exe viaja
-una copia de respaldo por si se borran).
+una copia de respaldo por si se borran). La base `repmed.sqlite` se crea en esa
+misma carpeta la primera vez; respáldala junto con `salidas\`.
 
 También hay un workflow de GitHub Actions
 (`.github/workflows/repmed-windows.yml`) que corre las pruebas en Linux,
@@ -160,9 +213,10 @@ código. No se corrigieron a propósito; solo se documentan aquí.
 
 1. **Tag faltante termina en traceback.** Si al export le falta un tag del
    config (p. ej. `Tot_gasmedprod`) el CLI muere con `KeyError` en vez de un
-   mensaje limpio. La interfaz sí lo muestra como mensaje.
-2. **Sin `Nombre_pozo` el mensaje engaña:** dice "El pozo '' no esta en el
-   catalogo" en lugar de decir que falta el tag. (Prueba `xfail` que lo marca.)
+   mensaje limpio. La interfaz sí lo muestra como mensaje. (El pozo fuera de
+   catálogo ya no es error: se registra solo.)
+2. ~~Sin `Nombre_pozo` el mensaje engaña~~ **Corregido** al integrar la base:
+   ahora el error dice que falta el tag `Nombre_pozo`.
 3. **Coma decimal se lee como miles.** `_num` quita las comas antes de
    convertir: `"37,21"` → `3721`. Si el SCADA exporta con configuración
    regional en español, todos los valores se multiplican por 100 sin error;

@@ -6,3 +6,9 @@ exports/
 build/
 dist/
 *.spec.bak
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+exports_humo/
+salida_humo/
+REPMED_cli.log

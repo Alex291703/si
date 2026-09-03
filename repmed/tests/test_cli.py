@@ -10,7 +10,8 @@ def _correr(raiz, export, salida, *extra):
     return subprocess.run(
         [sys.executable, str(raiz / "generar_repmed.py"), str(export),
          "--operador", "OPERADOR PRUEBA", "--estrangulamiento", '5/8"',
-         "--presion-bateria", "37", "--observaciones", "Prueba", "--salida", str(salida), *extra],
+         "--presion-bateria", "37", "--observaciones", "Prueba", "--salida", str(salida),
+         "--bd", str(salida.parent / "repmed_prueba.sqlite"), *extra],
         capture_output=True, text=True, encoding="utf-8", cwd=raiz)
 
 
@@ -56,7 +57,15 @@ def test_tag_faltante_termina_con_error(raiz, fabrica, tmp_path):
     assert "Tot_gasmedprod" in r.stderr
 
 
-def test_pozo_fuera_de_catalogo_termina_con_error(raiz, fabrica, tmp_path):
+def test_pozo_fuera_de_catalogo_se_registra_y_genera(raiz, fabrica, tmp_path):
     r = _correr(raiz, fabrica(regs=generar_registros(pozo="SEN 123")), tmp_path / "s")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "no estaba registrado; se registro automaticamente" in r.stdout
+    assert "Folio: REPMED_RBTEC_SEN123_31.08.2026" in r.stdout
+    assert (tmp_path / "repmed_prueba.sqlite").exists()
+
+
+def test_sin_nombre_de_pozo_termina_con_error(raiz, fabrica, tmp_path):
+    r = _correr(raiz, fabrica(quitar_tags=["Nombre_pozo"]), tmp_path / "s")
     assert r.returncode != 0
-    assert "SEN 123" in r.stderr and "catalogo_pozos.csv" in r.stderr
+    assert "Nombre_pozo" in r.stderr

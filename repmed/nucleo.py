@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 import bd as modulo_bd
+import nombre_archivo
 import reporte_pdf
 import rutas
 import saf900
@@ -104,13 +105,21 @@ def _generar(export, manual, plantilla, config_ruta, catalogo_ruta, destino, mue
 
     # Pozo: si el nombre del SCADA no esta registrado, se registra solo.
     pozo_raw = valores.get("pozo_raw", "")
-    pozo, creado = base.resolver_pozo(pozo_raw)
+    pista = nombre_archivo.interpretar(aforo.origen.name, cfg)
+    pozo, creado, notas = base.resolver_pozo(pozo_raw, pista)
     res.pozo, res.pozo_nuevo = pozo, creado
     if creado:
+        de_donde = "con los datos del nombre del archivo" if pista else "con el nombre que trae el SCADA"
         log(f"  [catalogo] El pozo {pozo['nombre']!r} no estaba registrado; se registro "
-            "automaticamente. Completa macropera, lugar y clave de folio en la pestaña Historial.")
-    else:
-        log(f"  [catalogo] Pozo {pozo['nombre']} ({pozo['macropera'] or 'sin macropera'}).")
+            f"automaticamente {de_donde}.")
+    for n in notas:
+        log(f"  [catalogo] {n}")
+    faltan = [c for c in ("macropera", "lugar") if not pozo[c]]
+    if faltan:
+        log(f"  [catalogo] Al pozo {pozo['nombre']} le falta {' y '.join(faltan)}; "
+            "completalo en la pestaña Historial.")
+    log(f"  [catalogo] Pozo {pozo['nombre']} | {pozo['macropera'] or '(sin macropera)'} | "
+        f"{pozo['lugar'] or '(sin lugar)'} | clave {pozo['clave_folio']}.")
     cat = {pozo_raw.strip().upper(): pozo}
 
     d = salidas.armar_datos(aforo, valores, cat, manual)

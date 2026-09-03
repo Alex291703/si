@@ -8,9 +8,11 @@ minuto del export.
 Regla de pozos:
   - El nombre que trae el SCADA se busca entre los alias y los nombres
     registrados. Si existe, el aforo se guarda en ese pozo.
-  - Si no existe, el pozo se registra automaticamente (origen 'automatico',
-    macropera y lugar vacios, clave de folio por default) y el aforo se
-    guarda ahi. Despues se completan sus datos con `actualizar_pozo`.
+  - Si no existe, el pozo se registra automaticamente (origen 'automatico')
+    con el nombre y la macropera deducidos del nombre del archivo del export
+    (ver nombre_archivo.py) y con lugar y clave de folio heredados de otro
+    pozo del mismo campo si lo hay. Lo que no se pueda deducir queda vacio
+    para completarlo con `actualizar_pozo`. Nunca se pisa lo ya capturado.
   - catalogo_pozos.csv es la semilla: sus renglones se importan a la base
     sin sobreescribir lo que ya se edito en ella.
 """
@@ -25,6 +27,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+import nombre_archivo
 from saf900 import COL_TIEMPO, Aforo
 
 CLAVE_FOLIO_DEFAULT = "RBTEC"
@@ -184,18 +187,74 @@ class BaseDatos:
                                  (a, pozo_id))
         return self.pozo(pozo_id)
 
-    def resolver_pozo(self, nombre_scada: str) -> tuple[dict, bool]:
-        """Devuelve (pozo, creado). Si el nombre no esta registrado, lo registra
-        automaticamente y devuelve creado=True."""
+    def hermano_del_campo(self, campo: str, excepto_id: int | None = None) -> dict | None:
+        """Otro pozo del mismo campo (p. ej. PUERTO CEIBA 157 para PUERTO CEIBA 158)
+        del que se pueden heredar lugar y clave de folio."""
+        campo = normalizar(campo)
+        if not campo:
+            return None
+        fila = self.con.execute(
+            "SELECT * FROM pozo WHERE nombre LIKE ? AND (lugar <> '' OR clave_folio <> ?) "
+            "AND pozo_id IS NOT ? ORDER BY origen = 'catalogo' DESC, pozo_id LIMIT 1",
+            (campo + " %", CLAVE_FOLIO_DEFAULT, excepto_id)).fetchone()
+        return self._fila_pozo(fila)
+
+    def resolver_pozo(self, nombre_scada: str, pista: dict | None = None) -> tuple[dict, bool, list[str]]:
+        """Devuelve (pozo, creado, notas).
+
+        pista: lo que se dedujo del nombre del archivo (nombre_archivo.interpretar).
+        Si el nombre del SCADA no esta registrado, se registra automaticamente
+        usando la pista para el nombre correcto y la macropera, y heredando lugar
+        y clave de folio de otro pozo del mismo campo. Si ya existe pero le faltan
+        datos, se completan con lo mismo (nunca se pisa lo que ya tiene)."""
         llave = normalizar(nombre_scada)
         if not llave:
             raise ValueError(
                 "El export no trae el nombre del pozo (tag Nombre_pozo vacio o ausente); "
                 "no puedo saber de que pozo es el aforo.")
+        pista = dict(pista or {})
+        notas: list[str] = []
+        # La pista solo vale si habla del mismo pozo (mismo numero que el SCADA).
+        if pista and nombre_archivo.numero_de(llave) != pista.get("pozo_numero", ""):
+            notas.append(f"El nombre del archivo habla del pozo {pista.get('pozo')} pero el SCADA "
+                         f"trae {llave}; se ignora el nombre del archivo.")
+            pista = {}
+
         pozo = self.buscar_pozo(llave)
-        if pozo:
-            return pozo, False
-        return self.registrar_pozo(llave, origen="automatico"), True
+        creado = False
+        if pozo is None and pista.get("pozo"):
+            # Quiza ya existe con el nombre bien escrito (el SCADA trae un typo).
+            pozo = self.buscar_pozo(pista["pozo"])
+            if pozo:
+                self.agregar_alias(pozo["pozo_id"], llave)
+                notas.append(f"'{llave}' se registro como alias de {pozo['nombre']}.")
+        if pozo is None:
+            nombre = pista.get("pozo") or llave
+            pozo = self.registrar_pozo(nombre, macropera=pista.get("macropera", ""),
+                                       origen="automatico", alias=llave)
+            creado = True
+
+        # Completar huecos: macropera del nombre del archivo; lugar y clave del campo.
+        cambios = {}
+        if not pozo["macropera"] and pista.get("macropera"):
+            cambios["macropera"] = pista["macropera"]
+        if not pozo["lugar"] or pozo["clave_folio"] == CLAVE_FOLIO_DEFAULT:
+            campo = pista.get("campo") or nombre_archivo.campo_de(pozo["nombre"])
+            hermano = self.hermano_del_campo(campo, excepto_id=pozo["pozo_id"])
+            if hermano:
+                if not pozo["lugar"] and hermano["lugar"]:
+                    cambios["lugar"] = hermano["lugar"]
+                if pozo["clave_folio"] == CLAVE_FOLIO_DEFAULT and hermano["clave_folio"] != CLAVE_FOLIO_DEFAULT:
+                    cambios["clave_folio"] = hermano["clave_folio"]
+                if cambios:
+                    notas.append(f"Lugar/clave heredados de {hermano['nombre']}.")
+        if cambios:
+            with self.con:
+                asignaciones = ", ".join(f"{k} = ?" for k in cambios)
+                self.con.execute(f"UPDATE pozo SET {asignaciones} WHERE pozo_id = ?",
+                                 (*cambios.values(), pozo["pozo_id"]))
+            pozo = self.pozo(pozo["pozo_id"])
+        return pozo, creado, notas
 
     def actualizar_pozo(self, pozo_id: int, **campos) -> dict:
         permitidos = {"nombre", "macropera", "lugar", "clave_folio"}

@@ -62,6 +62,7 @@ Salidas en `./salidas/`: `REPMED_<clave>_<POZO>_<fecha>.xlsx`, `.pdf` y `.txt`.
 | `salidas.py` | Llena la plantilla, arma gráficas nativas, redacta el texto |
 | `reporte_pdf.py` | Exporta el REPMED a PDF (reportlab, sin Excel ni LibreOffice) |
 | `bd.py` | Base de datos SQLite: catálogo de pozos y todos los aforos |
+| `nombre_archivo.py` | Deduce pozo y macropera del nombre del export |
 | `rutas.py` | Dónde buscar config/catálogo/plantilla/base cuando corre como .exe |
 | `config_reglas.json` | **Aquí se cambian las reglas y las gráficas.** Sin tocar código |
 | `catalogo_pozos.csv` | Semilla del catálogo: pozo → macropera, lugar, clave. Se importa a la base |
@@ -130,11 +131,23 @@ Reglas:
 
 - **Pozo conocido** (por nombre o por alias del SCADA): el aforo se guarda en
   ese pozo y sale con su macropera, lugar y clave de folio.
-- **Pozo desconocido**: se registra automáticamente con el nombre que trae el
-  SCADA, origen `automatico`, macropera y lugar vacíos y clave `RBTEC`. El
-  reporte se genera de todos modos y se avisa. Al completar sus datos en
-  *Historial → Editar pozo*, la siguiente generación ya los usa; regenerar el
-  mismo folio reemplaza el aforo (no lo duplica) y cuenta las veces.
+- **Pozo desconocido**: se registra automáticamente (origen `automatico`)
+  con lo que se pueda deducir, y el reporte se genera de todos modos:
+  - **Nombre y macropera salen del nombre del archivo del export.**
+    `MACROPERA_159__POZO_157_PUERTO_CEIBA_051735.xlsx` da pozo
+    `PUERTO CEIBA 157` y macropera `MACROPERA PUERTO CEIBA 159`
+    (`CABEZAL_32__POZO_36_CIBIX_...` da `CABEZAL CIBIX 32`). El nombre que trae
+    el tag del SCADA (con sus typos) queda como alias. Si el número de pozo del
+    archivo no coincide con el del SCADA, manda el SCADA y el archivo se ignora.
+    El patrón está en `config_reglas.json` → `nombre_archivo`.
+  - **Lugar y clave de folio se heredan de otro pozo del mismo campo** (Puerto
+    Ceiba 158 toma "PARAISO, TAB" y `APCE` de Puerto Ceiba 157). Si no hay
+    hermano, quedan vacíos con clave `RBTEC` y el programa lo avisa.
+  - Lo mismo aplica a un pozo ya registrado al que le falten datos: se rellenan
+    los huecos, nunca se pisa lo capturado.
+  - Al completar datos en *Historial → Editar pozo*, la siguiente generación ya
+    los usa; regenerar el mismo folio reemplaza el aforo (no lo duplica) y
+    cuenta las veces.
 - **`catalogo_pozos.csv` es semilla.** Lo que agregues ahí entra a la base la
   siguiente vez que se corre; lo que ya editaste en la base no se pisa.
 - Sin `Nombre_pozo` en el export no se registra nada: el error lo dice claro.
@@ -175,8 +188,9 @@ texto, fechas `31/08/2026 05:01:00 p. m.` con espacio duro, filas
 desordenadas. Cubre: export desordenado (parcial y total), timestamps
 duplicados, huecos (grande, chico y dispersos), tag faltante, pozo fuera del
 catálogo (se registra solo), aforo de 19/20/27 h, Excel, texto de WhatsApp,
-PDF, base de datos (alias, pozo automático, regenerar sin duplicar, series,
-semilla CSV) y la línea de comandos de punta a punta.
+PDF, base de datos (alias, pozo automático, datos deducidos del nombre del
+archivo, herencia por campo, regenerar sin duplicar, series, semilla CSV) y la
+línea de comandos de punta a punta.
 
 Para generar los escenarios como archivos y correrlos a mano:
 

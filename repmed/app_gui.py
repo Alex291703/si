@@ -478,9 +478,12 @@ class Aplicacion:
                 cuerpo += "\n\nOJO: se generó con validaciones en rojo (forzado)."
             if res.pozo_nuevo:
                 cuerpo += (f"\n\nEl pozo {res.pozo.get('nombre')} no estaba registrado y se dio de "
-                           "alta automáticamente. Completa macropera, lugar y clave de folio en la "
-                           "pestaña Historial (doble clic en el pozo) y vuelve a generar si quieres "
-                           "que salgan en el reporte.")
+                           "alta automáticamente.")
+            faltan = [c for c in ("macropera", "lugar") if not res.pozo.get(c)]
+            if faltan:
+                cuerpo += (f"\n\nAl pozo {res.pozo.get('nombre')} le falta {' y '.join(faltan)}: "
+                           "complétalo en la pestaña Historial (doble clic en el pozo) y vuelve a "
+                           "generar para que salga en el reporte.")
             self.refrescar_historial()
             messagebox.showinfo(TITULO, cuerpo)
         else:

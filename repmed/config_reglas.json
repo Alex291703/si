@@ -238,5 +238,9 @@
         ]
       }
     ]
+  },
+  "nombre_archivo": {
+    "_nota": "Como se interpreta el nombre del export para deducir el pozo y la macropera cuando el pozo no esta en la base (o le faltan datos). Grupos obligatorios: pozo_numero y campo; opcional: instalacion. Ejemplo: MACROPERA_159__POZO_157_PUERTO_CEIBA_051735.xlsx -> pozo PUERTO CEIBA 157, macropera MACROPERA PUERTO CEIBA 159.",
+    "patron": "^(?P<instalacion>.+?)__POZO_(?P<pozo_numero>\\d+)_(?P<campo>.+?)(?:_\\d{4,6})?$"
   }
 }

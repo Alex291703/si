@@ -1,5 +1,6 @@
 """La linea de comandos de punta a punta."""
 
+import os
 import subprocess
 import sys
 
@@ -12,7 +13,8 @@ def _correr(raiz, export, salida, *extra):
          "--operador", "OPERADOR PRUEBA", "--estrangulamiento", '5/8"',
          "--presion-bateria", "37", "--observaciones", "Prueba", "--salida", str(salida),
          "--bd", str(salida.parent / "repmed_prueba.sqlite"), *extra],
-        capture_output=True, text=True, encoding="utf-8", cwd=raiz)
+        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=raiz,
+        env={**os.environ, "PYTHONUTF8": "1"})
 
 
 def test_corrida_completa(raiz, fabrica, tmp_path):

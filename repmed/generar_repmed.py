@@ -24,7 +24,19 @@ import nucleo
 import rutas
 
 
+def _salida_utf8() -> None:
+    """En Windows la consola redirigida usa cp1252; forzamos UTF-8 para que las
+    letras con acento y la ñ no truenen ni salgan mal."""
+    for flujo in (sys.stdout, sys.stderr):
+        if flujo is not None and hasattr(flujo, "reconfigure"):
+            try:
+                flujo.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _salida_utf8()
     ap = argparse.ArgumentParser(description="Genera el REPMED desde un export del SAF-900.")
     ap.add_argument("export", help="Excel por minuto que saca el SAF-900")
     ap.add_argument("--plantilla", default=None, help="Default: plantilla_repmed.xlsx junto al programa")

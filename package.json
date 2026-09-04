@@ -1,0 +1,9 @@
+{
+  "name": "si",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Comparativo de compras KEIRA vs RBTEC",
+  "dependencies": {
+    "framer-motion": "^13.2.0"
+  }
+}
